@@ -1,0 +1,149 @@
+================================================================
+  HostLens Collector · Windows 主机取证采集器
+  使用说明  v2.4
+================================================================
+
+一、这是什么
+----------------------------------------------------------------
+HostLens Collector 是 HostLens 套件的采集端：在授权主机上按分类逐项执行
+只读命令，把主机基线、持久化、执行痕迹、事件日志和网络补充证据一次性
+写进一个目录。
+
+  · 采集端：HostLens Collector（本工具）
+  · 分析端：HostLens Analyzer（配套 GUI 分析工具）
+
+设计原则：只读采集、纯本地、不上传、不依赖外部服务、失败透明。
+
+二、运行要求
+----------------------------------------------------------------
+1. Windows 7 SP1 / 10 / 11（32 / 64 位均可）
+2. .NET Framework 4.0 及以上（Win10 / Win11 已内置）
+3. 建议以管理员身份运行：
+   · 非管理员也能跑，但 SAM / SYSTEM / SECURITY、部分事件日志、
+     部分进程的完整路径会取不到；
+   · 界面左上会明确显示"管理员权限：已获取 / 未获取"，
+     未获取时可点"以管理员身份重启"。
+
+三、怎么用
+----------------------------------------------------------------
+1. 双击 HostLensCollector.exe
+2. 选输出目录（默认 Downloads\HostLens_取证_年月日_时分秒）
+3. 按需勾选采集项：
+   · 默认勾选 86 项 / 共 87 项；
+   · 只有"全部通道导出"默认不勾（1100+ 通道，约 300MB、1~2 分钟）；
+   · 分类标题可整组全选 / 全不选。
+4. 点"开始采集"，等待完成
+5. 查看结果窗口：未取到的项会列出原因（拒绝访问 / 返回码 / 超时 /
+   源文件不存在）
+6. 把整个输出目录交给 HostLens Analyzer
+
+四、采集项（16 类 87 项）
+----------------------------------------------------------------
+  计算机基本信息   systeminfo、ipconfig /all、netstat -anob、
+                   共享、系统共享、环境变量
+  进程信息         wmic process（命令行/路径/时间）、tasklist /v /m /svc /apps
+  用户信息         net user、wmic useraccount、各用户登录时间、
+                   administrators 组、SAM 用户名表
+  启动项           启动目录、HKCU/HKLM Run / RunOnce / RunOnceEx
+  防火墙           netsh advfirewall 入站规则
+  计划任务         schtasks 全量 CSV、TaskCache、Tasks\ 整包、Get-ScheduledTask
+  注册表配置单元   System32\config（SAM / SYSTEM / SECURITY 等）
+  服务             net start、sc queryex 全量、服务 ImagePath
+  域信息           whoami /all、net view/group/user /domain、
+                   域管理员组、nltest /domain_trusts
+  异常痕迹         Temp、hosts、回收站、Recent、IE 输入、RunMRU、
+                   TypedPaths、PS 历史、MuiCache、登录过的服务器
+  持久化深查       Winlogon / AppInit_DLLs / IFEO / AppCertDlls / LSA /
+                   网络提供者、WMI 永久订阅、Defender 排除项、辅助功能后门
+  事件日志         12 个高价值通道（见第五节）
+  全部通道（可选） 1100+ 通道全量导出到 log\全部通道\，默认不勾选
+  执行痕迹         Prefetch、Amcache、BAM/DAM、UserAssist、WER
+  网络补充         DNS 缓存、ARP / 路由、net session / net use、
+                   WinHTTP / IE 代理
+  系统基线         补丁列表、已安装软件、Defender 状态、远程桌面 / UAC
+
+五、事件日志通道（默认 12 个）
+----------------------------------------------------------------
+  基础 5 个：System、Security、Application、Setup、Firewall
+  扩展 7 个：PowerShell Operational、PowerShell Classic、TaskScheduler、
+             WMI-Activity、RDP LocalSessionManager、Defender、Sysmon
+
+  日志只落在 log\ 一处，不再和 winevt\Logs 重复拷贝。
+  未安装 Sysmon 时，Sysmon 项报错属预期行为。
+
+六、输出目录结构
+----------------------------------------------------------------
+  HostLens_取证_YYYYMMDD_HHMMSS\
+    系统基本信息.txt
+    进程信息1.txt ~ 进程信息5.txt
+    用户相关(netuser).txt
+    administrators用户组.txt
+    启动项（目录）.txt / 启动项（注册表）.txt
+    防火墙信息.txt
+    计划任务.csv / 计划任务.txt / 计划任务目录.txt
+    采集报告.txt          ← 每项的成功/失败、返回码与原因
+    Tasks\                ← %SystemRoot%\System32\Tasks 全量
+    Registry\             ← SAM / SYSTEM / SECURITY 等配置单元
+    log\                  ← 12 个高价值 EVTX（短文件名）
+    log\全部通道\          ← 仅勾选"全部通道导出"时生成
+
+  所有 .txt 为 UTF-8；同名项按界面顺序追加到同一个文件；
+  Tasks\、Registry\、log\ 分目录存放，互不重复。
+
+七、结果窗口怎么读
+----------------------------------------------------------------
+  · 三个数字：取到内容 / 未取到 / 总计
+  · 未取到的项目逐条列出原因：拒绝访问、返回码、超时、源文件不存在
+  · 命令返回非零但确实有输出的（例如工作组里的 net group /domain），
+    会算"取到内容"，并标注"非零但已保存"
+  · 按钮：打开输出目录 / 复制清单 / 查看报告 / 完成
+
+八、已知限制
+----------------------------------------------------------------
+1. 注册表配置单元可能复制失败
+   System32\config 下的 SAM / SYSTEM / SECURITY 可能被系统占用，
+   复制会报共享冲突。建议管理员运行；必要时用卷影副本或 reg save 变通。
+2. Amcache.hve 可能被占用
+   文件被其他进程使用时无法复制，结果里会标注"未取到源文件"。
+3. Sysmon 未安装时相关项会报错，属预期行为。
+4. 全部通道导出体积大（约 300MB、1~2 分钟），默认不勾选。
+5. 非管理员会缺少 SAM、部分日志、部分进程路径。
+6. 仅 Windows；不做内存镜像 / 磁盘镜像。
+
+九、安全边界
+----------------------------------------------------------------
+· 所有命令只读，不修改系统设置、不启停服务
+· 不联网、不上传，结果只写入你指定的目录
+· 会复制 SAM / SYSTEM / SECURITY 与事件日志，这类行为与"凭据转储"
+  相似，可能触发 EDR / 杀软告警 —— 请在授权场景使用并提前加白
+· 输出目录可能含敏感数据，用完请妥善保管或销毁
+
+十、SmartScreen 提示
+----------------------------------------------------------------
+未签名 + 带"来自网络"标记时，Windows 可能提示"Windows 已保护你的电脑"。
+
+  · 点"更多信息" → "仍要运行"；或
+  · 右键 exe → 属性 → 勾选"解除锁定"；或
+  · 本机用 src\build.bat 重新编译（本机生成的文件没有网络标记）
+
+长期方案是代码签名证书。不要为了去掉提示关闭 SmartScreen / Defender。
+
+十一、从源码编译
+----------------------------------------------------------------
+  cd src
+  build.bat
+
+生成 ..\HostLensCollector.exe，只需要系统自带 csc.exe，
+不需要 Visual Studio。
+
+十二、和 HostLens Analyzer 的分工
+----------------------------------------------------------------
+  HostLens Collector  采集端   现场/授权主机   输出证据目录
+  HostLens Analyzer   分析端   采集后离线或当前主机只读
+                               输出评分、发现、时间线、HTML 报告
+
+一句话：Collector 负责"采"，Analyzer 负责"看"。
+
+================================================================
+  采完不是结束，采得可复核才是。
+================================================================
